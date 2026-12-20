@@ -1,4 +1,5 @@
 import os
+import shutil
 from pathlib import Path
 import tempfile
 from contextlib import contextmanager
@@ -23,6 +24,33 @@ def output(target):
         os.rename(tmp, target)  # Windows refuses existing destinations
     finally:
         Path(tmp).unlink(missing_ok=True)
+
+# Target image resolution (dpi) and JPEG quality, from high to smallest.
+COMPRESSION_LEVELS = {'Cao': (220, 88), 'Trung Bình': (150, 72), 'Thấp nhất': (90, 45)}
+
+def compress(path, target, level, tick):
+    dpi, quality = COMPRESSION_LEVELS[level]
+    original = Path(path).stat().st_size
+    with output(target) as tmp:
+        tick(0, 3)
+        with opened(path) as doc:
+            pages = len(doc)
+            doc.rewrite_images(dpi_threshold=dpi+1, dpi_target=dpi, quality=quality)
+            tick(1, 3)
+            doc.save(tmp, garbage=3, deflate=True, deflate_fonts=True,
+                     deflate_images=True, use_objstms=True, compression_effort=90,
+                     encryption=pdf.PDF_ENCRYPT_KEEP)
+        tick(2, 3)
+        size = Path(tmp).stat().st_size
+        if size >= original:
+            # Avoid degrading images when rewriting cannot save space.
+            shutil.copyfile(path, tmp)
+            size = original
+        with opened(tmp) as check:
+            if len(check) != pages:
+                raise ValueError("Số trang sau khi nén không khớp với bản gốc.")
+        tick(3, 3)
+    return original, size
 
 def split(path, folder, size, tick):
     with opened(path) as src:

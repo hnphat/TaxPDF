@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
     QApplication, QWidget, QMainWindow, QLabel, QPushButton, QLineEdit,
     QSpinBox, QListWidget, QScrollArea, QHBoxLayout, QVBoxLayout, QCheckBox,
     QProgressBar, QDialog, QInputDialog, QFileDialog, QMessageBox,
-    QAbstractItemView)
+    QAbstractItemView, QRadioButton)
 import engine as core
 
 STYLE = """
@@ -85,7 +85,7 @@ import layout_word
 class Window(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("TaxPDF")
+        self.setWindowTitle("TaxPDF - Ứng dụng quản lý tệp pdf - phiên bản 1.0 (Miễn phí)")
         self.setWindowIcon(QIcon(str(Path(__file__).with_name("TaxPDF.ico"))))
         self.resize(1260,820)
         self.setMinimumSize(980,620)
@@ -103,7 +103,7 @@ class Window(QMainWindow):
         base=QHBoxLayout(body)
         base.setContentsMargins(0,0,0,0)
         base.setSpacing(0)
-        left=panel(base,188)
+        left=panel(base,236)
         logo=label('')
         logo.setPixmap(self.windowIcon().pixmap(30,30))
         row(left,logo,label("TaxPDF","title"),None)
@@ -114,7 +114,8 @@ class Window(QMainWindow):
         left.addWidget(label("CÔNG CỤ","sub"))
         self.tools=[]
         for title,fn,code in [('Tách PDF',self.split,0xe8c6),('Gộp PDF',self.merge,0xe8c8),
-                              ('Xuất Word',self.word,0xe8a5),('Chỉnh hướng',self.rotate,0xe7ad)]:
+                              ('Xuất Word',self.word,0xe8a5),('Chỉnh hướng',self.rotate,0xe7ad),
+                              ('Giảm dung lượng PDF',self.compress,0xe73f)]:
             b=button("  "+title,fn,code,'side')
             self.tools.append(b)
             left.addWidget(b)
@@ -267,7 +268,8 @@ class Window(QMainWindow):
             if self.callback: self.callback(result)
             else: QMessageBox.information(self,'Đã lưu',str(result))
         except InterruptedError:
-            self.status.setText('Đã dừng. Các phần PDF đã tách được giữ lại.')
+            self.status.setText('Đã dừng. Các phần PDF đã tách được giữ lại.'
+                                if self.operation==core.split else 'Đã dừng.')
         except Exception as exc:
             self.status.setText('Không thể hoàn tất')
             self.setPage(self.index)
@@ -476,6 +478,39 @@ class Window(QMainWindow):
         dest=self.save('layout' if k<2 else 'text','docx')
         if dest: self.run(layout_word.export if k<2 else core.word,self.path,dest,self.force.isChecked(),k in (1,3))
 
+    def compress(self):
+        if self.job or not self.path: return
+        dlg=QDialog(self)
+        dlg.setWindowTitle('Giảm dung lượng PDF')
+        box=QVBoxLayout(dlg)
+        box.setContentsMargins(22,20,22,20)
+        box.setSpacing(14)
+        box.addWidget(label('Chọn chất lượng ảnh','title'))
+        options={}
+        for level,description in [('Cao','Giữ nhiều chi tiết, nén nhẹ'),
+                                  ('Trung Bình','Cân bằng độ rõ và dung lượng'),
+                                  ('Thấp nhất','Nén nhỏ nhất, ảnh có thể bị mờ')]:
+            option=QRadioButton(f'{level}  ·  {description}')
+            options[level]=option
+            box.addWidget(option)
+        options['Trung Bình'].setChecked(True)
+        box.addWidget(label('Tệp gốc được giữ nguyên. Mức giảm tùy nội dung PDF.','sub'))
+        row(box,None,button('Hủy',dlg.reject),button('Chọn nơi lưu…',dlg.accept,None,'main'))
+        if not dlg.exec(): return
+        level=next(name for name,option in options.items() if option.isChecked())
+        dest=self.save('da_nen')
+        if not dest: return
+
+        def saved(sizes):
+            before,after=sizes
+            if after==before:
+                message='Không thể giảm thêm dung lượng. Đã lưu bản sao nguyên gốc.'
+            else:
+                message=(f'Giảm {(before-after)/before:.1%}  ·  '
+                         f'{before/1024:,.1f} KB → {after/1024:,.1f} KB')
+            QMessageBox.information(self,'Đã lưu PDF',f'{message}\n\n{dest}')
+        self.run(core.compress,self.path,dest,level,done=saved)
+
     def rotate(self):
         options=['Tự nhận diện từng trang','Trang này · 90° phải','Trang này · 180°','Trang này · 90° trái',
                  'Tất cả · 90° phải','Tất cả · 180°','Tất cả · 90° trái']
@@ -504,6 +539,7 @@ if __name__=='__main__':
             info=render.pool.submit(render.open,str(dest),lambda *a:None).result()
             image=render.pool.submit(render.image,info[0],0,1).result()
             hits=core.search(dest,"Document",True,lambda *a:None)
+            core.compress(dest,Path(folder)/"compressed.pdf","Trung Bình",lambda *a:None)
             core.word(dest,Path(folder)/"test.docx",True,True,lambda *a:None)
             layout_word.export(dest,Path(folder)/"layout.docx",False,False,lambda *a:None)
             words,_=core.read(dest,0,True)
