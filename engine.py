@@ -1,4 +1,6 @@
+import math
 import os
+import multiprocessing
 import shutil
 from pathlib import Path
 import tempfile
@@ -26,30 +28,139 @@ def output(target):
         Path(tmp).unlink(missing_ok=True)
 
 # Target image resolution (dpi) and JPEG quality, from high to smallest.
-COMPRESSION_LEVELS = {'Cao': (220, 88), 'Trung Bình': (150, 72), 'Thấp nhất': (90, 45)}
+COMPRESSION_LEVELS = {'Cao': (220, 88), 'Trung Bình': (150, 72), 'Thấp nhất': (80, 30)}
 
-def compress(path, target, level, tick):
+def _shrink_image(doc, xref, scale, quality, budget):
+    # Leave stencils, transparency and images with special colour mappings intact.
+    if any(doc.xref_get_key(xref, key)[0] != 'null'
+           for key in ('SMask', 'Mask', 'SMaskInData', 'Alternates')):
+        return
+    if doc.xref_get_key(xref, 'ImageMask')[1] == 'true':
+        return
+    pix = pdf.Pixmap(doc, xref)
+    if pix.alpha or not pix.colorspace:
+        return
+    if pix.n not in (1, 3):
+        pix = pdf.Pixmap(pdf.csRGB, pix)
+    mono = pix.n == 1 and doc.xref_get_key(xref, 'BitsPerComponent')[1] == '1'
+    if mono:
+        # Keep thin strokes at a higher resolution than colour photographs.
+        scale = min(1, scale*2)
+    if scale < 1:
+        pix = pdf.Pixmap(pix, max(1, round(pix.width*scale)),
+                         max(1, round(pix.height*scale)), None)
+    if mono:
+        import numpy as np
+        import zlib
+        gray = np.frombuffer(pix.samples_mv, dtype=np.uint8).reshape(pix.height, pix.stride)
+        packed = np.packbits(gray[:, :pix.width] >= 160, axis=1)
+        data = zlib.compress(packed.tobytes())
+    else:
+        data = pix.tobytes('jpeg', jpg_quality=quality)
+        if budget and len(data)>budget and max(pix.width,pix.height)>720:
+            # A second, bounded reduction for photo-heavy scans. Keep colour
+            # (including stamps) and avoid shrinking an entire page indefinitely.
+            ratio = max(720/max(pix.width,pix.height), math.sqrt(budget/len(data)))
+            pix = pdf.Pixmap(pix, max(1, round(pix.width*ratio)),
+                             max(1, round(pix.height*ratio)), None)
+            data = pix.tobytes('jpeg', jpg_quality=22)
+    if len(data) >= len(doc.xref_stream_raw(xref)):
+        return
+    # Keep the same object number so shared images, forms and text stay in place.
+    doc.update_stream(xref, data, compress=False)
+    for key, value in [('Width', str(pix.width)), ('Height', str(pix.height)),
+                       ('Filter', '/FlateDecode' if mono else '/DCTDecode'),
+                       ('DecodeParms', 'null'), ('Decode', 'null'),
+                       ('ColorSpace', '/DeviceGray' if pix.n == 1 else '/DeviceRGB'),
+                       ('BitsPerComponent', '1' if mono else '8')]:
+        doc.xref_set_key(xref, key, value)
+
+def _compress_pages(doc, level, send):
     dpi, quality = COMPRESSION_LEVELS[level]
-    original = Path(path).stat().st_size
-    with output(target) as tmp:
-        tick(0, 3)
+    budget = 4*1024**2//len(doc) if level == 'Thấp nhất' else None
+    total = 2*len(doc)+1
+    scales = {}
+    pages = []
+    # Size shared images for their largest placement. Avoid decoding every
+    # image just to match its xref by hash during this first pass.
+    for i, page in enumerate(doc):
+        placements = {}
+        for info in page.get_image_info():
+            a,b,c,d,_,_ = info['transform']
+            dims = info['width'], info['height']
+            scale = max(math.hypot(a,b)/dims[0], math.hypot(c,d)/dims[1])*dpi/72
+            placements[dims] = max(placements.get(dims, 0), scale)
+        refs = []
+        for xref, mask, w, h, bits, *_ in page.get_images():
+            if not xref or mask or w*h < 16384:
+                continue
+            scale = min(1, placements.get((w,h), 1))
+            if level == 'Thấp nhất':
+                scale = min(scale, 960/max(w,h))
+            scales[xref] = max(scales.get(xref, 0), scale)
+            refs.append(xref)
+        pages.append(refs)
+        send((i+1, total))
+    for i, refs in enumerate(pages):
+        for xref in refs:
+            if xref in scales:
+                _shrink_image(doc, xref, scales.pop(xref), quality, budget)
+        send((len(doc)+i+1, total))
+
+def _compress_worker(path, tmp, level, pipe):
+    try:
         with opened(path) as doc:
             pages = len(doc)
-            doc.rewrite_images(dpi_threshold=dpi+1, dpi_target=dpi, quality=quality)
-            tick(1, 3)
-            doc.save(tmp, garbage=3, deflate=True, deflate_fonts=True,
-                     deflate_images=True, use_objstms=True, compression_effort=90,
+            _compress_pages(doc, level, pipe.send)
+            doc.save(tmp, garbage=2, deflate=True, deflate_fonts=True,
+                     deflate_images=True, use_objstms=True, compression_effort=60,
                      encryption=pdf.PDF_ENCRYPT_KEEP)
-        tick(2, 3)
+        with opened(tmp) as check:
+            if len(check) != pages:
+                raise ValueError("Số trang sau khi nén không khớp với bản gốc.")
+        pipe.send(None)
+    except Exception as exc:
+        pipe.send(str(exc))
+    finally:
+        pipe.close()
+
+def compress(path, target, level, tick):
+    original = Path(path).stat().st_size
+    # The parent owns the temporary file, even if the child is stopped in a
+    # native PDF operation. Only publish a fully validated result.
+    ctx = multiprocessing.get_context('spawn')
+    with output(target) as tmp:
+        step, total = 0, 1
+        tick(step, total)
+        reader, writer = ctx.Pipe(duplex=False)
+        worker = ctx.Process(target=_compress_worker, args=(path, tmp, level, writer))
+        with reader, writer:
+            worker.start()
+            writer.close()
+            try:
+                while True:
+                    if reader.poll(.1):
+                        message = reader.recv()
+                        if message is None:
+                            break
+                        if isinstance(message, str):
+                            raise RuntimeError(message)
+                        step, total = message
+                    tick(step, total)
+            except EOFError:
+                raise RuntimeError('Tiến trình nén PDF đã dừng bất thường.') from None
+            except BaseException:
+                worker.terminate()
+                raise
+            finally:
+                worker.join()
+                worker.close()
         size = Path(tmp).stat().st_size
         if size >= original:
             # Avoid degrading images when rewriting cannot save space.
             shutil.copyfile(path, tmp)
             size = original
-        with opened(tmp) as check:
-            if len(check) != pages:
-                raise ValueError("Số trang sau khi nén không khớp với bản gốc.")
-        tick(3, 3)
+        tick(total, total)
     return original, size
 
 def split(path, folder, size, tick):
@@ -76,7 +187,6 @@ def merge(paths, target, tick):
 
 import re
 import io
-import math
 import unicodedata
 from collections import OrderedDict
 from docx import Document

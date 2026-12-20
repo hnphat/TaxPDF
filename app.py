@@ -3,6 +3,7 @@ if __name__=='__main__':
     freeze_support()
 
 import sys
+import time
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from PySide6.QtCore import Qt, QTimer, QRectF, QSize
@@ -31,7 +32,8 @@ QLineEdit:focus,QSpinBox:focus {border:1px solid #087969}
 QListWidget {border:0}
 QListWidget::item {padding:10px 4px;border-bottom:1px solid #edf1f4}
 QListWidget::item:selected {background:#def4ef;color:#04675b}
-QProgressBar {background:#e1eeee;border:0;max-height:5px} QProgressBar::chunk {background:#087969}
+QProgressBar {background:#d1e2e5;border:0;min-height:10px;max-height:10px;border-radius:5px}
+QProgressBar::chunk {background:#087969;border-radius:5px}
 QToolTip {background:white;color:#193047;padding:6px}
 """
 
@@ -165,12 +167,13 @@ class Window(QMainWindow):
         self.status.setWordWrap(True)
         self.status.setMinimumWidth(210)
         self.cancel=button('Dừng',self.stop)
+        self.cancel.setFixedWidth(78)
         self.cancel.hide()
         self.progress=QProgressBar()
         self.progress.setTextVisible(False)
         self.progress.hide()
         mid.addWidget(self.progress)
-        row(mid,self.status,None,self.cancel)
+        row(mid,self.status,self.cancel)
         sidebar=panel(base,294)
         row(sidebar,label("Tìm kiếm","title"),None,button("Liên hệ",self.contact,0xe715))
         self.searchPanel=QWidget()
@@ -242,7 +245,8 @@ class Window(QMainWindow):
         self.state=None
         self.callback=done
         self.operation=fn
-        self.status.setText('Đang xử lý…')
+        self.started=time.monotonic()
+        self.status.setText('Đang chuẩn bị nén PDF…' if fn==core.compress else 'Đang xử lý…')
         self.progress.setRange(0,0)
         def tick(i,n):
             if self.stopped: raise InterruptedError()
@@ -252,8 +256,30 @@ class Window(QMainWindow):
         self.controls()
         self.timer.start(10 if fn==self.area.renderer.open else 60)
 
+    def compression_progress(self):
+        step,total=self.state or (0,0)
+        pages=total//2
+        elapsed=int(time.monotonic()-self.started)
+        if not pages:
+            self.status.setText(f'Đang chuẩn bị nén PDF…  ·  {elapsed} giây')
+            return
+        if step<pages:
+            percent=10*step//pages
+            phase=f'Đang phân tích trang {step+1}/{pages}'
+        elif step<2*pages:
+            percent=10+85*(step-pages)//pages
+            phase=f'Đang nén trang {step-pages+1}/{pages}'
+        else:
+            percent=100 if step==total else 95
+            phase='Đang lưu và kiểm tra PDF'
+        self.progress.setRange(0,100)
+        self.progress.setValue(percent)
+        self.status.setText(f'{phase}  ·  {percent}%  ·  {elapsed} giây')
+
     def poll(self):
-        if self.state and not self.stopped:
+        if self.operation==core.compress and not self.stopped:
+            self.compression_progress()
+        elif self.state and not self.stopped:
             i,n=self.state
             self.progress.setRange(0,n)
             self.progress.setValue(i)
@@ -489,7 +515,7 @@ class Window(QMainWindow):
         options={}
         for level,description in [('Cao','Giữ nhiều chi tiết, nén nhẹ'),
                                   ('Trung Bình','Cân bằng độ rõ và dung lượng'),
-                                  ('Thấp nhất','Nén nhỏ nhất, ảnh có thể bị mờ')]:
+                                  ('Thấp nhất','Nén mạnh, chữ nhỏ trên bản quét có thể mờ')]:
             option=QRadioButton(f'{level}  ·  {description}')
             options[level]=option
             box.addWidget(option)
@@ -506,8 +532,9 @@ class Window(QMainWindow):
             if after==before:
                 message='Không thể giảm thêm dung lượng. Đã lưu bản sao nguyên gốc.'
             else:
-                message=(f'Giảm {(before-after)/before:.1%}  ·  '
-                         f'{before/1024:,.1f} KB → {after/1024:,.1f} KB')
+                def size(n):
+                    return f'{n/1048576:.2f} MB' if n>=1048576 else f'{n/1024:,.1f} KB'
+                message=f'Giảm {(before-after)/before:.1%}  ·  {size(before)} → {size(after)}'
             QMessageBox.information(self,'Đã lưu PDF',f'{message}\n\n{dest}')
         self.run(core.compress,self.path,dest,level,done=saved)
 
