@@ -17,8 +17,8 @@ Chạy **TaxPDF.exe** trong thư mục đã giải nén. Giữ nguyên thư mụ
 
 ## Sử dụng
 
-- **Giảm dung lượng PDF** nằm dưới **Chỉnh hướng**. Mở PDF, chọn chất lượng ảnh rồi chọn nơi lưu bản mới. **Cao** giữ nhiều chi tiết, **Trung Bình** là mặc định, **Thấp nhất** nén mạnh nhất và có thể làm mờ chữ trên bản quét. Mức giảm phụ thuộc vào nội dung. Nếu tệp sau nén không nhỏ hơn, TaxPDF lưu bản sao nguyên gốc và thông báo. Các vùng tô chưa lưu không có trong bản nén.
-- Khi nén, thanh tiến trình hiển thị giai đoạn, số trang, phần trăm ước tính và thời gian đã chạy. Chọn **Dừng** để hủy và bỏ tệp tạm. Mức **Thấp nhất** ưu tiên giảm dung lượng ảnh, giữ lớp văn bản có sẵn. PDF đã tối ưu hoặc chứa nhiều dữ liệu ngoài ảnh có thể giảm ít. Hãy kiểm tra độ rõ của chữ nhỏ và con dấu trước khi sử dụng bản nén.
+- **Giảm dung lượng PDF** nằm dưới **Chỉnh hướng**. Kéo thanh trượt từ **1** (nén nhẹ) đến **10** (nén tối đa), rồi chọn nơi lưu bản mới. Mức **5** mặc định cân bằng độ rõ và dung lượng. Với bản quét có chữ nhỏ, hãy thử mức **7–8** trước khi tăng lên **10**. Nếu tệp sau nén không nhỏ hơn, TaxPDF lưu bản sao nguyên gốc và thông báo. Các vùng tô chưa lưu không có trong bản nén.
+- Khi nén, thanh tiến trình hiển thị giai đoạn, số trang, phần trăm ước tính và thời gian đã chạy. Chọn **Dừng** để hủy và bỏ tệp tạm. TaxPDF giữ lớp văn bản có sẵn. PDF đã tối ưu hoặc chứa nhiều dữ liệu ngoài ảnh có thể giảm ít. Hãy kiểm tra độ rõ của chữ nhỏ và con dấu trước khi sử dụng bản nén.
 
 - Mở PDF bằng Ctrl+O, kéo thả một tệp hoặc thả tệp lên biểu tượng chương trình. Cuộn chuột để xem liên tiếp các trang. Chỉ các trang gần khung nhìn được dựng ảnh. Chờ nhận dạng chữ trên trang quét trước khi chọn. Dùng PgUp, PgDown hoặc nhập số trang. Nút − và + thu phóng.
 - **Tách PDF** nhận số trang tối đa mỗi phần. Ví dụ 5 trang chia theo 2 sẽ được 3 tệp. Chọn thư mục trống để tránh trùng tên. Khi dừng, các phần đã lưu vẫn còn.

@@ -24,8 +24,8 @@ class CompressionTests(unittest.TestCase):
     def test_levels(self):
         original = self.src.read_bytes()
         sizes = [len(original)]
-        for level in ('Cao', 'Trung Bình', 'Thấp nhất'):
-            dest = self.src.with_name(level + '.pdf')
+        for level in range(1, 11):
+            dest = self.src.with_name(f'{level}.pdf')
             progress = []
             before, after = engine.compress(self.src, dest, level,
                                             lambda i,n: progress.append((i,n)))
@@ -40,7 +40,7 @@ class CompressionTests(unittest.TestCase):
                 self.assertEqual(doc[0].rotation, 90)
                 self.assertTrue(doc[0].get_images())
                 self.assertTrue(doc[0].get_pixmap().width)
-                if level == 'Thấp nhất':
+                if level == 10:
                     self.assertLess(after, before/10)
                 self.assertEqual(doc[0].get_text().strip(), 'TaxPDF')
                 self.assertEqual(doc[1].get_text().strip(), 'Second page')
@@ -52,9 +52,9 @@ class CompressionTests(unittest.TestCase):
                 raise InterruptedError
 
         with self.assertRaises(FileExistsError):
-            engine.compress(self.src, self.src, 'Cao', cancel)
+            engine.compress(self.src, self.src, 1, cancel)
         with self.assertRaises(InterruptedError):
-            engine.compress(self.src, self.src.with_name('out.pdf'), 'Cao', cancel)
+            engine.compress(self.src, self.src.with_name('out.pdf'), 1, cancel)
         self.assertEqual(list(self.src.parent.iterdir()), [self.src])
 
     def test_shared_black_and_white_scan(self):
@@ -70,7 +70,7 @@ class CompressionTests(unittest.TestCase):
             page = doc.new_page(width=360, height=360)
             page.insert_image(page.rect, xref=xref)
             doc.save(source)
-        before, after = engine.compress(source, dest, 'Thấp nhất', lambda *args: None)
+        before, after = engine.compress(source, dest, 10, lambda *args: None)
         self.assertLess(after, before/10)
         with engine.opened(dest) as doc:
             for page in doc:

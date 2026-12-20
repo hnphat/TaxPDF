@@ -28,7 +28,10 @@ def output(target):
         Path(tmp).unlink(missing_ok=True)
 
 # Target image resolution (dpi) and JPEG quality, from high to smallest.
-COMPRESSION_LEVELS = {'Cao': (220, 88), 'Trung Bình': (150, 72), 'Thấp nhất': (80, 30)}
+COMPRESSION_LEVELS = {
+    1: (220, 88), 2: (200, 84), 3: (180, 80), 4: (165, 76), 5: (150, 72),
+    6: (135, 66), 7: (120, 60), 8: (105, 52), 9: (95, 42), 10: (80, 30),
+}
 
 def _shrink_image(doc, xref, scale, quality, budget):
     # Leave stencils, transparency and images with special colour mappings intact.
@@ -77,7 +80,7 @@ def _shrink_image(doc, xref, scale, quality, budget):
 
 def _compress_pages(doc, level, send):
     dpi, quality = COMPRESSION_LEVELS[level]
-    budget = 4*1024**2//len(doc) if level == 'Thấp nhất' else None
+    budget = 4*1024**2//len(doc) if level == 10 else None
     total = 2*len(doc)+1
     scales = {}
     pages = []
@@ -95,7 +98,7 @@ def _compress_pages(doc, level, send):
             if not xref or mask or w*h < 16384:
                 continue
             scale = min(1, placements.get((w,h), 1))
-            if level == 'Thấp nhất':
+            if level == 10:
                 scale = min(scale, 960/max(w,h))
             scales[xref] = max(scales.get(xref, 0), scale)
             refs.append(xref)
@@ -125,6 +128,8 @@ def _compress_worker(path, tmp, level, pipe):
         pipe.close()
 
 def compress(path, target, level, tick):
+    if level not in COMPRESSION_LEVELS:
+        raise ValueError('Mức nén phải từ 1 đến 10.')
     original = Path(path).stat().st_size
     # The parent owns the temporary file, even if the child is stopped in a
     # native PDF operation. Only publish a fully validated result.

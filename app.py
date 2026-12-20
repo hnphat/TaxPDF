@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
     QApplication, QWidget, QMainWindow, QLabel, QPushButton, QLineEdit,
     QSpinBox, QListWidget, QScrollArea, QHBoxLayout, QVBoxLayout, QCheckBox,
     QProgressBar, QDialog, QInputDialog, QFileDialog, QMessageBox,
-    QAbstractItemView, QRadioButton)
+    QAbstractItemView, QSlider)
 import engine as core
 
 STYLE = """
@@ -511,19 +511,39 @@ class Window(QMainWindow):
         box=QVBoxLayout(dlg)
         box.setContentsMargins(22,20,22,20)
         box.setSpacing(14)
-        box.addWidget(label('Chọn chất lượng ảnh','title'))
-        options={}
-        for level,description in [('Cao','Giữ nhiều chi tiết, nén nhẹ'),
-                                  ('Trung Bình','Cân bằng độ rõ và dung lượng'),
-                                  ('Thấp nhất','Nén mạnh, chữ nhỏ trên bản quét có thể mờ')]:
-            option=QRadioButton(f'{level}  ·  {description}')
-            options[level]=option
-            box.addWidget(option)
-        options['Trung Bình'].setChecked(True)
+        value=label('10 / 10','title')
+        value.setStyleSheet('color:#087969')
+        value.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        row(box,label('Mức nén','title'),None,value)
+        value.setMinimumWidth(value.sizeHint().width()+4)
+        slider=QSlider(Qt.Horizontal)
+        slider.setAccessibleName('Mức nén PDF')
+        slider.setRange(1,10)
+        slider.setPageStep(1)
+        slider.setTickInterval(1)
+        slider.setTickPosition(QSlider.TicksBelow)
+        box.addWidget(slider)
+        row(box,label('1 · Nén nhẹ','sub'),None,label('10 · Nén tối đa','sub'))
+        hint=label('')
+        box.addWidget(hint)
+        def update_level(level):
+            value.setText(f'{level} / 10')
+            if level<=3:
+                hint.setText('Ưu tiên độ rõ của chữ nhỏ và hình ảnh.')
+            elif level<=6:
+                hint.setText('Cân bằng độ rõ và dung lượng tệp.')
+            elif level<=9:
+                hint.setText('Nén mạnh, một số chi tiết nhỏ có thể mờ.')
+            else:
+                hint.setText('Nén tối đa, chữ nhỏ trên bản quét có thể khó đọc.')
+        slider.valueChanged.connect(update_level)
+        slider.setValue(5)
         box.addWidget(label('Tệp gốc được giữ nguyên. Mức giảm tùy nội dung PDF.','sub'))
-        row(box,None,button('Hủy',dlg.reject),button('Chọn nơi lưu…',dlg.accept,None,'main'))
+        save=button('Chọn nơi lưu…',dlg.accept,None,'main')
+        save.setDefault(True)
+        row(box,None,button('Hủy',dlg.reject),save)
         if not dlg.exec(): return
-        level=next(name for name,option in options.items() if option.isChecked())
+        level=slider.value()
         dest=self.save('da_nen')
         if not dest: return
 
@@ -566,7 +586,7 @@ if __name__=='__main__':
             info=render.pool.submit(render.open,str(dest),lambda *a:None).result()
             image=render.pool.submit(render.image,info[0],0,1).result()
             hits=core.search(dest,"Document",True,lambda *a:None)
-            core.compress(dest,Path(folder)/"compressed.pdf","Trung Bình",lambda *a:None)
+            core.compress(dest,Path(folder)/"compressed.pdf",5,lambda *a:None)
             core.word(dest,Path(folder)/"test.docx",True,True,lambda *a:None)
             layout_word.export(dest,Path(folder)/"layout.docx",False,False,lambda *a:None)
             words,_=core.read(dest,0,True)
