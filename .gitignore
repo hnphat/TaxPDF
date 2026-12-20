@@ -6,6 +6,13 @@ __pycache__/
 # C extensions
 *.so
 
+# zip
+*.zip
+*.docx
+*.png
+*.jpg
+checks/
+tessdata/
 # Distribution / packaging
 .Python
 build/
