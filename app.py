@@ -86,7 +86,7 @@ class Window(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("TaxPDF")
-        self.setWindowIcon(icon(0xe8a5,size=40))
+        self.setWindowIcon(QIcon(str(Path(__file__).with_name("TaxPDF.ico"))))
         self.resize(1260,820)
         self.setMinimumSize(980,620)
         self.path=''
@@ -105,7 +105,7 @@ class Window(QMainWindow):
         base.setSpacing(0)
         left=panel(base,188)
         logo=label('')
-        logo.setPixmap(icon(0xe8a5,size=30).pixmap(30,30))
+        logo.setPixmap(self.windowIcon().pixmap(30,30))
         row(left,logo,label("TaxPDF","title"),None)
         left.addSpacing(10)
         self.openBtn=button("  Mở PDF",self.choose,0xe8e5,"main")
@@ -154,7 +154,7 @@ class Window(QMainWindow):
         intro=QVBoxLayout(self.welcome)
         intro.setAlignment(Qt.AlignCenter)
         logo=label('')
-        logo.setPixmap(icon(0xe8a5,size=64).pixmap(64,64))
+        logo.setPixmap(self.windowIcon().pixmap(64,64))
         for item in [logo,label('Mở tài liệu PDF','title'),label('Kéo tệp vào đây hoặc chọn từ máy tính','sub'),
                      button('  Chọn tệp PDF',self.choose,0xe8e5,'main')]:
             intro.addWidget(item,0,Qt.AlignHCenter)
@@ -170,8 +170,13 @@ class Window(QMainWindow):
         self.progress.hide()
         mid.addWidget(self.progress)
         row(mid,self.status,None,self.cancel)
-        right=panel(base,294)
-        right.addWidget(label("Tìm kiếm","title"))
+        sidebar=panel(base,294)
+        row(sidebar,label("Tìm kiếm","title"),None,button("Liên hệ",self.contact,0xe715))
+        self.searchPanel=QWidget()
+        sidebar.addWidget(self.searchPanel,1)
+        right=QVBoxLayout(self.searchPanel)
+        right.setContentsMargins(0,0,0,0)
+        right.setSpacing(sidebar.spacing())
         self.query=QLineEdit()
         self.query.setClearButtonEnabled(True)
         self.query.setPlaceholderText("Nhập từ hoặc cụm từ…")
@@ -216,7 +221,7 @@ class Window(QMainWindow):
         ready=idle and bool(self.path)
         self.centralWidget().layout().itemAt(0).widget().setEnabled(idle)
         self.welcome.setEnabled(idle)
-        self.centralWidget().layout().itemAt(2).widget().setEnabled(ready)
+        self.searchPanel.setEnabled(ready)
         for b in self.tools: b.setEnabled(ready or b==self.tools[1])
         self.undo.setEnabled(ready and bool(self.marks))
         self.all_hits.setEnabled(ready and bool(self.hits))
@@ -289,6 +294,13 @@ class Window(QMainWindow):
         paths=[u.toLocalFile() for u in e.mimeData().urls() if u.toLocalFile().lower().endswith('.pdf')]
         if len(paths)>1: self.merge(paths)
         elif paths: self.load(paths[0])
+
+    def contact(self):
+        dialog=QMessageBox(self)
+        dialog.setWindowTitle("Liên hệ")
+        dialog.setText("Huỳnh Ngọc Phát - TCS7 - hnphat@gdt.gov.vn")
+        dialog.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.TextSelectableByKeyboard)
+        dialog.exec()
 
     def choose(self):
         if self.job: return
