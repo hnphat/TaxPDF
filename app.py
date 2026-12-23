@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QProgressBar, QDialog, QInputDialog, QFileDialog, QMessageBox,
     QAbstractItemView, QSlider)
 import engine as core
+from about import AboutDialog
 
 STYLE = """
 QWidget {background:white;color:#192f45;font: 14px 'Segoe UI'}
@@ -175,7 +176,11 @@ class Window(QMainWindow):
         mid.addWidget(self.progress)
         row(mid,self.status,self.cancel)
         sidebar=panel(base,294)
-        row(sidebar,label("Tìm kiếm","title"),None,button("Liên hệ",self.contact,0xe715))
+        about=button("Giới thiệu",self.about)
+        contact=button("Liên hệ",self.contact,0xe715)
+        for action in (about,contact):
+            action.setStyleSheet('padding:7px 5px')
+        row(sidebar,label("Tìm kiếm","title"),None,about,contact)
         self.searchPanel=QWidget()
         sidebar.addWidget(self.searchPanel,1)
         right=QVBoxLayout(self.searchPanel)
@@ -251,7 +256,8 @@ class Window(QMainWindow):
         def tick(i,n):
             if self.stopped: raise InterruptedError()
             self.state=i,n
-        pool=self.area.renderer.pool if fn==self.area.renderer.open else self.pool
+        renderer=self.area.renderer
+        pool=renderer.pool if fn in (renderer.open,renderer.check_signatures) else self.pool
         self.job=pool.submit(fn,*args,tick)
         self.controls()
         self.timer.start(10 if fn==self.area.renderer.open else 60)
@@ -283,7 +289,8 @@ class Window(QMainWindow):
             i,n=self.state
             self.progress.setRange(0,n)
             self.progress.setValue(i)
-            self.status.setText(f'Đang xử lý  ·  {i} / {n}')
+            phase='Kiểm tra chữ ký số' if self.operation==self.area.renderer.check_signatures else 'Đang xử lý'
+            self.status.setText(f'{phase}  ·  {i} / {n}')
         if not self.job.done(): return
         self.timer.stop()
         task,self.job=self.job,None
@@ -323,10 +330,13 @@ class Window(QMainWindow):
         if len(paths)>1: self.merge(paths)
         elif paths: self.load(paths[0])
 
+    def about(self):
+        AboutDialog(self).exec()
+
     def contact(self):
         dialog=QMessageBox(self)
         dialog.setWindowTitle("Liên hệ")
-        dialog.setText("Huỳnh Ngọc Phát - TCS7 - hnphat@gdt.gov.vn")
+        dialog.setText("Huỳnh Ngọc Phát - hnphat@gdt.gov.vn")
         dialog.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.TextSelectableByKeyboard)
         dialog.exec()
 
@@ -457,6 +467,38 @@ class Window(QMainWindow):
         if dest and not dest.lower().endswith('.'+ext): dest+='.'+ext
         return dest
 
+    def run_export(self,fn,*args,done=None):
+        paths=args[0] if fn==core.merge else [args[0]]
+        def checked(result):
+            signed,unknown=result
+            if self.stopped:
+                self.status.setText('Đã dừng.')
+                return
+            if signed or unknown:
+                warning=QMessageBox(self)
+                warning.setWindowTitle('Cảnh báo chữ ký số')
+                warning.setIcon(QMessageBox.Warning)
+                warning.setTextFormat(Qt.PlainText)
+                lines=[]
+                for group,title in [(signed,'Phát hiện chữ ký số'),(unknown,'Không kiểm tra được chữ ký số')]:
+                    if group:
+                        lines.append(f'{title} trong {len(group)} tệp.')
+                        lines.extend(Path(p).name for p in group[:3])
+                        if len(group)>3: lines.append(f'… và {len(group)-3} tệp khác')
+                warning.setText('\n'.join(lines))
+                warning.setInformativeText('TaxPDF không xác thực chữ ký. Bản xuất có thể mất chữ ký '
+                    'hoặc không còn xác thực được. Hãy giữ tệp gốc để đối chiếu.\n\nBạn có muốn tiếp tục?')
+                proceed=warning.addButton('Tiếp tục',QMessageBox.AcceptRole)
+                cancel=warning.addButton('Hủy',QMessageBox.RejectRole)
+                warning.setDefaultButton(cancel)
+                warning.setEscapeButton(cancel)
+                warning.exec()
+                if warning.clickedButton()!=proceed:
+                    self.status.setText('Đã hủy. Tệp gốc được giữ nguyên.')
+                    return
+            self.run(fn,*args,done=done)
+        self.run(self.area.renderer.check_signatures,paths,done=checked)
+
     def highlight(self):
         if self.job or not self.mark.isEnabled(): return
         entries=self.marks+(self.hits if self.all_hits.isChecked() else [])
@@ -465,13 +507,13 @@ class Window(QMainWindow):
             self.dirty=False
             QMessageBox.information(self,'Đã lưu',str(result))
         dest=self.save('highlight')
-        if dest: self.run(core.highlight,self.path,dest,entries,done=saved)
+        if dest: self.run_export(core.highlight,self.path,dest,entries,done=saved)
 
     def split(self):
         size,ok=QInputDialog.getInt(self,'Tách PDF','Số trang mỗi tệp',1,1,self.page.maximum())
         if ok:
             folder=QFileDialog.getExistingDirectory(self,'Chọn thư mục lưu')
-            if folder: self.run(core.split,self.path,folder,size)
+            if folder: self.run_export(core.split,self.path,folder,size)
 
     def merge(self,paths=None):
         paths=paths or QFileDialog.getOpenFileNames(self,'Chọn các tệp','','PDF (*.pdf)')[0]
@@ -493,7 +535,7 @@ class Window(QMainWindow):
             paths=[files.item(i).text() for i in range(files.count())]
             if len(paths)<2: return QMessageBox.warning(self,'Gộp PDF','Hãy chọn ít nhất hai tệp.')
             dest=self.save('merged',source=paths[0])
-            if dest: self.run(core.merge,paths,dest)
+            if dest: self.run_export(core.merge,paths,dest)
 
     def word(self):
         modes=['Giữ bố cục · sửa theo đoạn và bảng Word','Giữ nguyên hình ảnh trang · không sửa chữ',
@@ -502,7 +544,7 @@ class Window(QMainWindow):
         if not ok: return
         k=modes.index(mode)
         dest=self.save('layout' if k<2 else 'text','docx')
-        if dest: self.run(layout_word.export if k<2 else core.word,self.path,dest,self.force.isChecked(),k in (1,3))
+        if dest: self.run_export(layout_word.export if k<2 else core.word,self.path,dest,self.force.isChecked(),k in (1,3))
 
     def compress(self):
         if self.job or not self.path: return
@@ -556,7 +598,7 @@ class Window(QMainWindow):
                     return f'{n/1048576:.2f} MB' if n>=1048576 else f'{n/1024:,.1f} KB'
                 message=f'Giảm {(before-after)/before:.1%}  ·  {size(before)} → {size(after)}'
             QMessageBox.information(self,'Đã lưu PDF',f'{message}\n\n{dest}')
-        self.run(core.compress,self.path,dest,level,done=saved)
+        self.run_export(core.compress,self.path,dest,level,done=saved)
 
     def rotate(self):
         options=['Tự nhận diện từng trang','Trang này · 90° phải','Trang này · 180°','Trang này · 90° trái',
@@ -565,7 +607,7 @@ class Window(QMainWindow):
         if ok:
             k=options.index(choice)
             dest=self.save('rotated')
-            if dest: self.run(core.rotate,self.path,dest,self.index if 1<=k<=3 else None,
+            if dest: self.run_export(core.rotate,self.path,dest,self.index if 1<=k<=3 else None,
                               [None,90,180,270,90,180,270][k])
 
 if __name__=='__main__':

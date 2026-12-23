@@ -31,6 +31,31 @@ class Renderer:
         if version!=self.version: return []
         return [self.doc.get_page_size(i) for i in range(begin,end)]
 
+    def check_signatures(self,paths,tick):
+        """Detect signature dictionaries on the PDFium thread without verifying trust."""
+        signed,unknown=[],[]
+        for i,path in enumerate(paths,1):
+            tick(i-1,len(paths))
+            try:
+                with pdfium.PdfDocument(path) as doc:
+                    count=pdfium.raw.FPDF_GetSignatureCount(doc)
+                    if count<0:
+                        unknown.append(path)
+                    # PDFium includes unused signature fields in the count.
+                    for index in range(count):
+                        sig=pdfium.raw.FPDF_GetSignatureObject(doc,index)
+                        if not sig:
+                            unknown.append(path)
+                            break
+                        if (pdfium.raw.FPDFSignatureObj_GetContents(sig,None,0) or
+                                pdfium.raw.FPDFSignatureObj_GetByteRange(sig,None,0)):
+                            signed.append(path)
+                            break
+            except (OSError,ValueError,pdfium.PdfiumError):
+                unknown.append(path)
+        tick(len(paths),len(paths))
+        return signed,unknown
+
     def image(self,version,index,zoom):
         if version!=self.version: return None
         page=self.doc[index]

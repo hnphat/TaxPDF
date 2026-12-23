@@ -17,6 +17,9 @@ Chạy **TaxPDF.exe** trong thư mục đã giải nén. Giữ nguyên thư mụ
 
 ## Sử dụng
 
+- **Giới thiệu** bên cạnh **Liên hệ** cung cấp thông tin phiên bản, thư viện, văn bản giấy phép ngoại tuyến, cách liên hệ về mã nguồn, bảo mật và khuyến cáo sử dụng.
+- Trước khi tạo bản mới, TaxPDF tìm dấu hiệu chữ ký số ở từng PDF đầu vào. Nếu có cảnh báo, chọn **Hủy** để dừng hoặc **Tiếp tục** để xuất bản mới. Giữ tệp gốc để xác thực bằng công cụ chuyên dụng. TaxPDF không kiểm định chữ ký và có thể bỏ sót chữ ký trên tệp không chuẩn.
+
 - **Giảm dung lượng PDF** nằm dưới **Chỉnh hướng**. Kéo thanh trượt từ **1** (nén nhẹ) đến **10** (nén tối đa), rồi chọn nơi lưu bản mới. Mức **5** mặc định cân bằng độ rõ và dung lượng. Với bản quét có chữ nhỏ, hãy thử mức **7–8** trước khi tăng lên **10**. Nếu tệp sau nén không nhỏ hơn, TaxPDF lưu bản sao nguyên gốc và thông báo. Các vùng tô chưa lưu không có trong bản nén.
 - Khi nén, thanh tiến trình hiển thị giai đoạn, số trang, phần trăm ước tính và thời gian đã chạy. Chọn **Dừng** để hủy và bỏ tệp tạm. TaxPDF giữ lớp văn bản có sẵn. PDF đã tối ưu hoặc chứa nhiều dữ liệu ngoài ảnh có thể giảm ít. Hãy kiểm tra độ rõ của chữ nhỏ và con dấu trước khi sử dụng bản nén.
 
